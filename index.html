@@ -6,6 +6,8 @@
 <title>Hogar en equipo</title>
 <meta name="claude:search" content="Tablero de tareas del hogar para dos personas. Muestra las tareas de hoy y de la semana, el reparto de carga entre ambos con puntos, casillas para marcar lo cumplido y un gráfico de balance. Diseño colorido con avatares tipo caricatura, pensado para el celular. También se puede ver como planificador de limpieza o checklist doméstico.">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <style>
 :root{--bg:#e9f2fb;--card:#fff;--tx:#14213d;--mu:#5b6b82;--ln:#d3e2f3;--J:#0f857a;--E:#7c3aed;--JE:#f59e0b;--ok:#22c55e;--jt:#d9f7f2;--onc:#fff;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0e1522;--card:#17233a;--tx:#e8eefc;--mu:#9db0cc;--ln:#27395a;--J:#2dd4bf;--E:#a78bfa;--JE:#fbbf24;--ok:#4ade80;--jt:#10343a;--onc:#0e1522;color-scheme:dark}}
@@ -108,10 +110,10 @@ function meals(w){const r=[];for(let d=0;d<7;d++){const x=(w*7+d)%2?'E':'J',y=x=
 const tasks=w=>meals(w).concat(T.filter(t=>vis(t,w)).map(t=>({...t,who:own(t,w),key:'w'+w+'_'+t.id,pts:pts(t)})));
 function stats(w){const r={J:0,E:0,dJ:0,dE:0};tasks(w).forEach(t=>{const q=done[t.key]||t.who,s=q==='JE'?['J','E']:[q],f=q==='JE'?.5:1;s.forEach(p=>{r[p]+=t.pts*f;if(done[t.key])r['d'+p]+=t.pts*f})});return r}
 function tg(key,who){const on=!done[key];if(on){done[key]=who;cele(who)}else delete done[key];save('done',done);
- if(db){try{const r=db.doc('done/'+key);(on?r.set({by:who}):r.delete()).catch(()=>{})}catch(e){}}render()}
+ if(db){try{const r=db.doc('done/'+key);(on?r.set({by:who}):r.delete()).catch(()=>{})}catch(e){}}if(fsDoc)fbSet(key,on?who:null);render()}
 const chip=w=>w==='JE'?`<b class="chip JE"><img class="av xs" src="${AV.J}" alt=""><img class="av xs ov" src="${AV.E}" alt=""> Juntos</b>`:`<b class="chip ${w}"><img class="av xs" src="${AV[w]}" alt="">${names[w]}</b>`;
 const row=t=>{const o=done[t.key]||t.who,cov=done[t.key]&&o!==t.who,ml=/^(des|alm|com)\d$/.test(t.id);return `<label class="row ${done[t.key]?'ok':''}"><input type="checkbox" ${done[t.key]?'checked':''} onchange="tg('${t.key}','${t.who}')"><span class="n">${t.n}${t.x?'<i class="ess">esencial</i>':''}<small>${t.m} min${cov?' · ya cocinado por '+names[o]:''}</small></span>${ml&&!done[t.key]?`<button class="x2" onclick="event.preventDefault();dbl('${t.key}','${t.who}')">×2 días</button>`:''}${chip(o)}</label>`};
-function dbl(key,who){cele(who);const m=key.match(/^w(\d+)_(des|alm|com)(\d)$/);if(!m)return;let w=+m[1],d=+m[3];d===6?(w++,d=0):d++;const nk='w'+w+'_'+m[2]+d;[key,nk].forEach(k=>{done[k]=who;if(db)try{db.doc('done/'+k).set({by:who}).catch(()=>{})}catch(e){}});save('done',done);render()}
+function dbl(key,who){cele(who);const m=key.match(/^w(\d+)_(des|alm|com)(\d)$/);if(!m)return;let w=+m[1],d=+m[3];d===6?(w++,d=0):d++;const nk='w'+w+'_'+m[2]+d;[key,nk].forEach(k=>{done[k]=who;if(fsDoc)fbSet(k,who);if(db)try{db.doc('done/'+k).set({by:who}).catch(()=>{})}catch(e){}});save('done',done);render()}
 const bar=(p,c)=>`<div class="bar"><i style="width:${Math.min(100,p)}%;background:var(--${c})"></i></div>`;
 function vHoy(){const w=wk(today),d=(today.getDay()+6)%7,ts=tasks(w).filter(t=>t.d===d),s=stats(w);
  const mine=ts.filter(t=>t.who===me||t.who==='JE'),oth=ts.filter(t=>t.who!==me&&t.who!=='JE'),pc=s[me]?Math.round(s['d'+me]/s[me]*100):0;
@@ -147,14 +149,36 @@ function vReg(){return `<h1>Reglas del equipo</h1><div class="card"><ul>
 <li><b>Revisión mensual, 15 minutos:</b> ¿qué tarea se olvida?, ¿cuál pesa más de lo previsto? Se ajusta el tiempo o el esfuerzo en <code>T</code> y se acuerda juntos.</li>
 <li><b>Sin reproches:</b> una casilla sin marcar es un dato del sistema, no un defecto de la persona.</li></ul></div>`}
 function render(){const v={hoy:vHoy,sem:vSem,tar:vTar,bal:vBal,reg:vReg}[tab]();
- const who=`<div class="top" style="margin-bottom:6px"><small>Soy:</small><div class="who">${['J','E'].map(p=>`<button class="${p} ${me===p?'on':''}" onclick="me='${p}';save('me',me);render()"><img class="av sm" src="${AV[p]}" alt="">${names[p]}</button>`).join('')}</div></div>`;
+ const who=`<div class="top" style="margin-bottom:6px"><div class="al"><small>Soy:</small>${sync==='on'?'<small style="color:var(--ok);font-weight:700">☁️ Sincronizado</small>':sync==='err'?'<small style="color:#b45309;font-weight:700">☁️ Sin conexión</small>':''}</div><div class="who">${['J','E'].map(p=>`<button class="${p} ${me===p?'on':''}" onclick="me='${p}';save('me',me);render()"><img class="av sm" src="${AV[p]}" alt="">${names[p]}</button>`).join('')}</div></div>`;
  document.getElementById('app').innerHTML='<div class="hero"><img class="av big bob" src="'+AV.J+'" alt=""><div class="ht"><b>🏠 Hogar en equipo</b><small>'+names.J+' y '+names.E+'</small></div><img class="av big bob2" src="'+AV.E+'" alt=""></div>'+who+v;
  document.getElementById('nav').innerHTML=[['hoy','🏠 Hoy'],['sem','📅 Semana'],['tar','🧹 Tareas'],['bal','⚖️ Balance'],['reg','📌 Reglas']].map(([k,l])=>`<button class="${tab===k?'on':''}" onclick="tab='${k}';render();scrollTo(0,0)">${l}</button>`).join('');
  if(tab==='bal')draw()}
 function draw(){const w=wk(today),L=[],J=[],E=[];for(let i=3;i>=0;i--){const s=stats(w-i);L.push(fmt(wDate(w-i)));J.push(Math.round(s.dJ));E.push(Math.round(s.dE))}
  const cs=getComputedStyle(document.documentElement);if(chart)chart.destroy();
  chart=new Chart(document.getElementById('ch'),{type:'bar',data:{labels:L,datasets:[{label:names.J,data:J,backgroundColor:cs.getPropertyValue('--J').trim()},{label:names.E,data:E,backgroundColor:cs.getPropertyValue('--E').trim()}]},options:{maintainAspectRatio:false,plugins:{legend:{labels:{color:cs.getPropertyValue('--tx').trim()}}},scales:{x:{ticks:{color:cs.getPropertyValue('--mu').trim()}},y:{beginAtZero:true,ticks:{color:cs.getPropertyValue('--mu').trim()}}}}})}
+/* ===== SINCRONIZACIÓN ENTRE CELULARES (Firebase) =====
+   Mientras FIREBASE_CONFIG sea null, la página guarda las marcas solo en este celular.
+   Para activar la sincronización: pega aquí la configuración de tu proyecto de Firebase
+   (Configuración del proyecto > Tus apps > Configuración del SDK > "Config"). */
+const FIREBASE_CONFIG={apiKey:"AIzaSyAFR7PXX9g-6QpNoAz1-MxD5dBVPudqkU0",authDomain:"hogar-en-equipo-36ba9.firebaseapp.com",projectId:"hogar-en-equipo-36ba9",storageBucket:"hogar-en-equipo-36ba9.firebasestorage.app",messagingSenderId:"993261272367",appId:"1:993261272367:web:433683bb4a7a0e0d8b75da"};
+/* Código privado del hogar: no lo compartan. Sin él nadie puede leer ni escribir sus tareas. */
+const HOGAR_ID='hogar-34c1797ae7e53828b859';
+let fsDoc=null,sync='';
+function fbSet(k,v){try{fsDoc.set({done:{[k]:v===null?firebase.firestore.FieldValue.delete():v}},{merge:true}).catch(()=>{sync='err';render()})}catch(e){}}
+function initFirebase(){try{
+ if(!FIREBASE_CONFIG||typeof firebase==='undefined')return;
+ firebase.initializeApp(FIREBASE_CONFIG);
+ fsDoc=firebase.firestore().collection('hogares').doc(HOGAR_ID);
+ let primera=true;
+ fsDoc.onSnapshot(s=>{
+  const d=(s.data()||{}).done;
+  if(primera&&!d&&Object.keys(done).length){Object.keys(done).forEach(k=>fbSet(k,done[k]))}
+  else{done=d||{};save('done',done)}
+  primera=false;sync='on';render()
+ },()=>{sync='err';render()});
+}catch(e){sync='err'}}
 render();
+initFirebase();
 (async()=>{try{if(typeof claude==='undefined')return;db=await claude.use('db');if(db)db.collection('done').onSnapshot(s=>{done={};s.docs.forEach(d=>{done[d.id]=d.data().by});render()},()=>{})}catch(e){}})();
 </script>
 </body>
