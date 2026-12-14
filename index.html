@@ -105,7 +105,8 @@ const isLastWk=w=>{const s=wDate(w,5);return s.getDate()+7>new Date(s.getFullYea
 const vis=(t,w)=>t.ul?isLastWk(w):t.mo?wDate(w,t.d).getDate()<=7:(w-K(t))%P(t)===0;
 const own=(t,w)=>{if(t.ul){const s=wDate(w,5);return t.o[(s.getFullYear()*12+s.getMonth())%t.o.length]}return t.o[Math.floor((w-K(t))/P(t))%t.o.length]};
 const MEAL=[['alm','Cocinar el almuerzo y lavar lo que uses para cocinar',55,2,1],['com','Cocinar la comida y lavar lo que uses para cocinar',55,2,0]];
-function meals(w){const r=[];for(let d=0;d<7;d++){const x=(w*7+d)%2?'E':'J',y=x==='J'?'E':'J',add=(id,n,m,e,who)=>r.push({id:id+d,n,d,m,e,who,x:1,key:'w'+w+'_'+id+d,pts:pts({m,e})});
+const MOV={'2026-12-13':'E','2026-12-14':'J'}; // ajustes puntuales: quién cocina el ALMUERZO ese día (la comida es del otro)
+function meals(w){const r=[];for(let d=0;d<7;d++){const dt=wDate(w,d),ky=dt.getFullYear()+'-'+String(dt.getMonth()+1).padStart(2,'0')+'-'+String(dt.getDate()).padStart(2,'0'),x=MOV[ky]?(MOV[ky]==='J'?'E':'J'):((w*7+d)%2?'E':'J'),y=x==='J'?'E':'J',add=(id,n,m,e,who)=>r.push({id:id+d,n,d,m,e,who,x:1,key:'w'+w+'_'+id+d,pts:pts({m,e})});
  MEAL.forEach(([id,n,m,e,s])=>add(id,n,m,e,s?y:x));add('pla','Lavar platos y cubiertos del almuerzo',10,1,x);add('plc','Lavar platos y cubiertos de la comida',10,1,y)}return r}
 const tasks=w=>meals(w).concat(T.filter(t=>vis(t,w)).map(t=>({...t,who:own(t,w),key:'w'+w+'_'+t.id,pts:pts(t)})));
 function stats(w){const r={J:0,E:0,dJ:0,dE:0};tasks(w).forEach(t=>{const q=done[t.key]||t.who,s=q==='JE'?['J','E']:[q],f=q==='JE'?.5:1;s.forEach(p=>{r[p]+=t.pts*f;if(done[t.key])r['d'+p]+=t.pts*f})});return r}
